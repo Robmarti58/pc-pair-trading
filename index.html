@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pair Trading Ratio Analyzer</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1419;
+    --card: #1a2332;
+    --border: #2d3a4f;
+    --text: #e8eef4;
+    --muted: #8b9bb4;
+    --accent: #3b82f6;
+    --green: #10b981;
+    --red: #ef4444;
+    --yellow: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 20px;
+    line-height: 1.5;
+  }
+  h1 { font-size: 1.6rem; margin: 0 0 8px; font-weight: 600; }
+  .subtitle { color: var(--muted); margin-bottom: 24px; font-size: 0.95rem; }
+  .controls {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 16px;
+    align-items: end;
+  }
+  @media (max-width: 700px) {
+    .controls { grid-template-columns: 1fr; }
+  }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+  input[type="text"] {
+    width: 100%;
+    background: #0d1117;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 1rem;
+  }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    height: 42px;
+  }
+  button:hover { background: #2563eb; }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .stat .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat .value { font-size: 1.4rem; font-weight: 600; margin-top: 4px; }
+  .stat .value.positive { color: var(--green); }
+  .stat .value.negative { color: var(--red); }
+  .stat .value.neutral { color: var(--yellow); }
+  .chart-container {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 20px;
+    height: 420px;
+  }
+  .triggers {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 20px;
+    font-size: 0.92rem;
+  }
+  .triggers h3 { margin: 0 0 10px; font-size: 1rem; }
+  .triggers ul { margin: 0; padding-left: 20px; }
+  .triggers li { margin-bottom: 6px; }
+  .table-wrap {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: auto;
+    max-height: 500px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--border); }
+  th { background: #151c27; position: sticky; top: 0; font-weight: 600; color: var(--muted); }
+  th:first-child, td:first-child { text-align: left; }
+  tr:hover td { background: rgba(59,130,246,0.08); }
+  .z-high { color: var(--red); font-weight: 600; }
+  .z-low { color: var(--green); font-weight: 600; }
+  .error {
+    background: #3f1d1d;
+    border: 1px solid var(--red);
+    color: #fca5a5;
+    padding: 14px 16px;
+    border-radius: 10px;
+    margin-bottom: 16px;
+  }
+  .note { color: var(--muted); font-size: 0.8rem; margin-top: 12px; }
+  #downloadBtn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    margin-top: 12px;
+    padding: 8px 16px;
+    height: auto;
+  }
+  #downloadBtn:hover { background: var(--border); }
+</style>
+</head>
+<body>
+<h1>Pair Trading Ratio Analyzer</h1>
+<p class="subtitle">Historisk forhold (exchange rate) mellom to assets siste 3 måneder. Daglige sluttkurser. Samme valuta håndteres automatisk.</p>
+
+<div class="controls">
+  <div>
+    <label for="symbolA">Asset A (teller)</label>
+    <input type="text" id="symbolA" placeholder="f.eks. AAPL, EQNR.OL, BTC-USD" value="AAPL">
+  </div>
+  <div>
+    <label for="symbolB">Asset B (nevner)</label>
+    <input type="text" id="symbolB" placeholder="f.eks. MSFT, NHY.OL, ETH-USD" value="MSFT">
+  </div>
+  <button id="analyzeBtn" onclick="analyze()">Analyser</button>
+</div>
+
+<div id="error" class="error" style="display:none;"></div>
+
+<div id="results" style="display:none;">
+  <div class="stats" id="stats"></div>
+
+  <div class="chart-container">
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="triggers" id="triggers"></div>
+
+  <div class="table-wrap">
+    <table id="dataTable">
+      <thead>
+        <tr>
+          <th>Dato</th>
+          <th>A (valuta)</th>
+          <th>B (valuta)</th>
+          <th>Ratio A/B</th>
+          <th>Z-score</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <button id="downloadBtn" onclick="downloadCSV()">Last ned CSV</button>
+  <p class="note">Data: Yahoo Finance (uoffisiell endpoint via proxy). Kun for personlig analyse. Kurser er justert (adj close) der tilgjengelig. Trading days kan mangle helger/helligdager.</p>
+</div>
+
+<script>
+const PROXY = 'https://proxy.cors.dev/';
+let chartInstance = null;
+let lastData = [];
+
+async function fetchYahoo(symbol) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=3mo&interval=1d&includeAdjustedClose=true`;
+  const resp = await fetch(PROXY + url, {
+    headers: { 'Accept': 'application/json' }
+  });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${symbol}`);
+  const json = await resp.json();
+  if (!json.chart || !json.chart.result || !json.chart.result[0]) {
+    throw new Error(`Ingen data for ${symbol}. Sjekk ticker (f.eks. AAPL, EQNR.OL, BTC-USD).`);
+  }
+  const result = json.chart.result[0];
+  const meta = result.meta;
+  const timestamps = result.timestamp || [];
+  const quotes = result.indicators?.quote?.[0] || {};
+  const adj = result.indicators?.adjclose?.[0]?.adjclose || quotes.close || [];
+  const closes = adj.map((c, i) => c ?? quotes.close?.[i] ?? null);
+
+  const data = [];
+  for (let i = 0; i < timestamps.length; i++) {
+    if (closes[i] != null && closes[i] > 0) {
+      data.push({
+        date: new Date(timestamps[i] * 1000).toISOString().slice(0, 10),
+        ts: timestamps[i],
+        price: closes[i]
+      });
+    }
+  }
+  return { symbol: meta.symbol, currency: meta.currency || 'USD', data };
+}
+
+async function fetchFX(from, to) {
+  if (from === to) return null;
+  // Yahoo FX symbol: FROMTO=X, e.g. USDNOK=X
+  const fxSymbol = `${from}${to}=X`;
+  try {
+    const fx = await fetchYahoo(fxSymbol);
+    return fx;
+  } catch (e) {
+    // Try reverse and invert
+    try {
+      const fxRev = await fetchYahoo(`${to}${from}=X`);
+      fxRev.data.forEach(d => d.price = 1 / d.price);
+      fxRev.currency = to; // rate is now from->to
+      return fxRev;
+    } catch (e2) {
+      throw new Error(`Kunne ikke hente valutakurs ${from}/${to}. Prøv assets i samme valuta.`);
+    }
+  }
+}
+
+function alignAndConvert(a, b) {
+  const mapA = new Map(a.data.map(d => [d.date, d.price]));
+  const mapB = new Map(b.data.map(d => [d.date, d.price]));
+  const dates = [...new Set([...mapA.keys(), ...mapB.keys()])].sort();
+
+  let fxMap = null;
+  let targetCurrency = a.currency;
+  if (a.currency !== b.currency) {
+    // We'll convert B to A's currency if we have FX
+    // Handled outside if needed
+  }
+
+  const aligned = [];
+  for (const date of dates) {
+    const pa = mapA.get(date);
+    const pb = mapB.get(date);
+    if (pa != null && pb != null) {
+      aligned.push({ date, priceA: pa, priceB: pb });
+    }
+  }
+  return aligned;
+}
+
+async function analyze() {
+  const symbolA = document.getElementById('symbolA').value.trim().toUpperCase();
+  const symbolB = document.getElementById('symbolB').value.trim().toUpperCase();
+  const btn = document.getElementById('analyzeBtn');
+  const errEl = document.getElementById('error');
+  const results = document.getElementById('results');
+
+  if (!symbolA || !symbolB) {
+    errEl.textContent = 'Skriv inn begge symboler.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Henter data...';
+  errEl.style.display = 'none';
+  results.style.display = 'none';
+
+  try {
+    const [dataA, dataB] = await Promise.all([
+      fetchYahoo(symbolA),
+      fetchYahoo(symbolB)
+    ]);
+
+    let aligned = alignAndConvert(dataA, dataB);
+    let currencyNote = dataA.currency;
+    let usedFX = false;
+
+    if (dataA.currency !== dataB.currency) {
+      const fx = await fetchFX(dataB.currency, dataA.currency);
+      if (fx) {
+        const fxMap = new Map(fx.data.map(d => [d.date, d.price]));
+        aligned = aligned.map(row => {
+          const rate = fxMap.get(row.date);
+          if (rate) {
+            return { ...row, priceB: row.priceB * rate };
+          }
+          return null;
+        }).filter(Boolean);
+        currencyNote = dataA.currency;
+        usedFX = true;
+      }
+    }
+
+    if (aligned.length < 10) {
+      throw new Error('For få overlappende handelsdager. Sjekk symbolene.');
+    }
+
+    // Compute ratio and stats
+    const ratios = aligned.map(r => r.priceA / r.priceB);
+    const mean = ratios.reduce((s, r) => s + r, 0) / ratios.length;
+    const variance = ratios.reduce((s, r) => s + Math.pow(r - mean, 2), 0) / ratios.length;
+    const std = Math.sqrt(variance);
+    const upper = mean + 2 * std;
+    const lower = mean - 2 * std;
+
+    const enriched = aligned.map((row, i) => {
+      const ratio = ratios[i];
+      const z = std > 0 ? (ratio - mean) / std : 0;
+      return { ...row, ratio, z, mean, upper, lower };
+    });
+
+    lastData = enriched;
+
+    renderStats(enriched, mean, std, upper, lower, dataA, dataB, currencyNote, usedFX);
+    renderChart(enriched, mean, upper, lower, symbolA, symbolB);
+    renderTriggers(mean, std, upper, lower, symbolA, symbolB);
+    renderTable(enriched, dataA.currency);
+
+    results.style.display = 'block';
+  } catch (e) {
+    errEl.textContent = e.message || 'Feil ved henting av data.';
+    errEl.style.display = 'block';
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Analyser';
+  }
+}
+
+function renderStats(data, mean, std, upper, lower, a, b, curr, usedFX) {
+  const last = data[data.length - 1];
+  const z = last.z;
+  const zClass = z > 1.5 ? 'negative' : z < -1.5 ? 'positive' : 'neutral';
+  const zText = z > 0 ? `+${z.toFixed(2)}` : z.toFixed(2);
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat">
+      <div class="label">Siste ratio</div>
+      <div class="value">${last.ratio.toFixed(4)}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Snitt (3 mnd)</div>
+      <div class="value">${mean.toFixed(4)}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Std.avvik</div>
+      <div class="value">${std.toFixed(4)}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Z-score nå</div>
+      <div class="value ${zClass}">${zText}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Valuta</div>
+      <div class="value" style="font-size:1.1rem">${curr}${usedFX ? ' (konv.)' : ''}</div>
+    </div>
+    <div class="stat">
+      <div class="label">Datapunkter</div>
+      <div class="value">${data.length}</div>
+    </div>
+  `;
+}
+
+function renderChart(data, mean, upper, lower, symA, symB) {
+  const ctx = document.getElementById('chart').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.date),
+      datasets: [
+        {
+          label: `Ratio ${symA}/${symB}`,
+          data: data.map(d => d.ratio),
+          borderColor: '#3b82f6',
+          backgroundColor: 'rgba(59,130,246,0.1)',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.1,
+          fill: false
+        },
+        {
+          label: 'Snitt',
+          data: data.map(() => mean),
+          borderColor: '#8b9bb4',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0
+        },
+        {
+          label: '+2 SD (selg A / kjøp B)',
+          data: data.map(() => upper),
+          borderColor: '#ef4444',
+          borderWidth: 1.5,
+          borderDash: [6, 3],
+          pointRadius: 0
+        },
+        {
+          label: '−2 SD (kjøp A / selg B)',
+          data: data.map(() => lower),
+          borderColor: '#10b981',
+          borderWidth: 1.5,
+          borderDash: [6, 3],
+          pointRadius: 0
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#e8eef4' } },
+        tooltip: {
+          callbacks: {
+            label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(4)}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#8b9bb4', maxTicksLimit: 10 },
+          grid: { color: 'rgba(45,58,79,0.5)' }
+        },
+        y: {
+          ticks: { color: '#8b9bb4' },
+          grid: { color: 'rgba(45,58,79,0.5)' }
+        }
+      }
+    }
+  });
+}
+
+function renderTriggers(mean, std, upper, lower, symA, symB) {
+  document.getElementById('triggers').innerHTML = `
+    <h3>Trigger points for swaps (mean-reversion)</h3>
+    <ul>
+      <li><strong style="color:#ef4444">Over +2 SD (${upper.toFixed(4)})</strong>: ${symA} er relativt dyr vs ${symB}. Potensielt signal for å selge ${symA} / kjøpe ${symB} (forventet konvergens mot snitt).</li>
+      <li><strong style="color:#10b981">Under −2 SD (${lower.toFixed(4)})</strong>: ${symA} er relativt billig vs ${symB}. Potensielt signal for å kjøpe ${symA} / selge ${symB}.</li>
+      <li>Snitt: ${mean.toFixed(4)} · Std: ${std.toFixed(4)}</li>
+      <li>Dette er et statistisk utgangspunkt basert på siste 3 måneder. Bruk sammen med fundamental analyse, korrelasjon og risikostyring. Ikke finansiell rådgivning.</li>
+    </ul>
+  `;
+}
+
+function renderTable(data, curr) {
+  const tbody = document.querySelector('#dataTable tbody');
+  // Show last 60 or all if fewer, newest first
+  const rows = [...data].reverse().slice(0, 90);
+  tbody.innerHTML = rows.map(r => {
+    const zClass = r.z > 1.5 ? 'z-high' : r.z < -1.5 ? 'z-low' : '';
+    return `<tr>
+      <td>${r.date}</td>
+      <td>${r.priceA.toFixed(2)}</td>
+      <td>${r.priceB.toFixed(2)}</td>
+      <td>${r.ratio.toFixed(4)}</td>
+      <td class="${zClass}">${r.z.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function downloadCSV() {
+  if (!lastData.length) return;
+  const headers = ['Dato', 'PriceA', 'PriceB', 'Ratio', 'Zscore'];
+  const csv = [
+    headers.join(','),
+    ...lastData.map(r => [r.date, r.priceA.toFixed(4), r.priceB.toFixed(4), r.ratio.toFixed(6), r.z.toFixed(4)].join(','))
+  ].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'pair_ratio.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Enter key support
+document.getElementById('symbolA').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+document.getElementById('symbolB').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+</script>
+</body>
+</html>
